@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <title>Uji Hipotesis Statistika</title>
+  <!-- Muat Pyodide dari CDN -->
+  <script src="https://cdn.jsdelivr.net/pyodide/v0.23.4/full/pyodide.js"></script>
+</head>
+<body>
+  <h1>Program Uji Hipotesis</h1>
+
+  <!-- Form input -->
+  <label>Data sampel (pisah koma):</label><br/>
+  <textarea id="data-input" rows="3" cols="50">4.98,5.02,5.05,4.94,5.01</textarea><br/>
+
+  <label>H₀ mean:</label>
+  <input type="number" id="h0-mean" value="5.0" step="0.01"/><br/>
+
+  <label>Alpha:</label>
+  <input type="number" id="alpha" value="0.05" step="0.01"/><br/>
+
+  <label>Jenis uji:</label>
+  <select id="tail">
+    <option value="two-sided">dua-ekor</option>
+    <option value="greater">ekor-kanan</option>
+    <option value="less">ekor-kiri</option>
+  </select><br/><br/>
+
+  <button id="run-test">Jalankan Uji</button>
+
+  <h2>Hasil:</h2>
+  <pre id="output"></pre>
+
+  <script>
+    async function main(){
+      // Inisialisasi Pyodide
+      let pyodide = await loadPyodide({ indexURL: "https://cdn.jsdelivr.net/pyodide/v0.23.4/full/" });
+      // Pasang numpy & scipy
+      await pyodide.loadPackage(["micropip"]);
+      await pyodide.runPythonAsync(`
+import micropip
+await micropip.install("numpy")
+await micropip.install("scipy")
+`);
+      // Muat fungsi uji-hipotesis-mu
+      await pyodide.runPythonAsync(`
+import numpy as np
+import scipy.stats as stats
+
+def run_test(data_str, h0_mean, alpha, tail):
+    data = np.array([float(x) for x in data_str.split(",")])
+    t_stat, p_val = stats.ttest_1samp(data, h0_mean)
+
+    if tail == "two-sided":
+        keputusan = p_val < alpha
+    elif tail == "greater":
+        keputusan = (p_val/2 < alpha) and (t_stat > 0)
+    else:  # less
+        keputusan = (p_val/2 < alpha) and (t_stat < 0)
+
+    return f"t-statistic = {t_stat:.4f}\\np-value = {p_val:.4f}\\nTolak H0? {'YA' if keputusan else 'TIDAK'}"
+`);
+      // Pasang handler tombol
+      document.getElementById("run-test").onclick = async () => {
+        let dataStr = document.getElementById("data-input").value;
+        let h0 = parseFloat(document.getElementById("h0-mean").value);
+        let alpha = parseFloat(document.getElementById("alpha").value);
+        let tail = document.getElementById("tail").value;
+
+        let result = await pyodide.runPythonAsync(
+          `run_test(${JSON.stringify(dataStr)}, ${h0}, ${alpha}, ${JSON.stringify(tail)})`
+        );
+        document.getElementById("output").textContent = result;
+      };
+    }
+
+    main();
+  </script>
+</body>
+</html>
